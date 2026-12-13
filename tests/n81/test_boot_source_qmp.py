@@ -77,15 +77,17 @@ def main():
         )
         connection = None
         stream = None
+        writer = None
         try:
             connection = connect_qmp(qmp_path, process)
             connection.settimeout(10)
-            stream = connection.makefile("r+", encoding="utf-8", newline="\n")
+            stream = connection.makefile("r", encoding="utf-8", newline="\n")
+            writer = connection.makefile("w", encoding="utf-8", newline="\n")
             greeting = read_qmp(stream)
             if "QMP" not in greeting:
                 raise RuntimeError(f"Missing QMP greeting: {greeting!r}")
 
-            capabilities = command(stream, stream, {"execute": "qmp_capabilities"})
+            capabilities = command(stream, writer, {"execute": "qmp_capabilities"})
             if "return" not in capabilities:
                 raise RuntimeError(
                     f"QMP capability negotiation failed: {capabilities!r}"
@@ -169,7 +171,7 @@ def main():
                     f"{after_detach!r}"
                 )
 
-            command(stream, stream, {"execute": "quit"})
+            command(stream, writer, {"execute": "quit"})
             process.wait(timeout=10)
             print(
                 "PASS: boot-source is read-only and independent of USB cable state"
@@ -177,6 +179,8 @@ def main():
         finally:
             if stream is not None:
                 stream.close()
+            if writer is not None:
+                writer.close()
             if connection is not None:
                 connection.close()
             if process.poll() is None:
