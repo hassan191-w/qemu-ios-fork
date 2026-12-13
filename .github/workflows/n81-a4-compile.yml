@@ -58,3 +58,7 @@ jobs:
 
       - name: Verify binary exists
         run: test -x build/qemu-system-arm
+
+      - name: Verify N81 machine is registered
+        run: |
+          build/qemu-system-arm -M help | grep -F "iPod-Touch-4G"
