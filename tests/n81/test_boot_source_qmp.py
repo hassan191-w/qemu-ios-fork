@@ -40,10 +40,13 @@ def connect_qmp(path, process):
             raise RuntimeError(
                 f"QEMU exited before opening QMP (exit={process.returncode})"
             )
+        connection = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
         try:
-            return socket.socket(socket.AF_UNIX, socket.SOCK_STREAM).connect(path)
+            connection.connect(path)
+            return connection
         except (FileNotFoundError, ConnectionRefusedError) as exc:
             last_error = exc
+            connection.close()
             time.sleep(0.05)
     raise RuntimeError(f"Timed out connecting to QMP socket: {last_error}")
 
