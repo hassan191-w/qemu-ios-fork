@@ -38,7 +38,6 @@ def main():
         [
             binary,
             "-M", f"iPod-Touch-4G,bootrom={rom_path}",
-            "-nodefaults",
             "-display", "none",
             "-S",
             "-qmp", "stdio",
