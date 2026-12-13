@@ -2,8 +2,10 @@
 """Smoke-test the A4 machine's read-only boot-source QMP property."""
 
 import json
+import os
 import subprocess
 import sys
+import tempfile
 
 
 def read_qmp(process):
@@ -25,10 +27,17 @@ def command(process, payload):
 
 def main():
     binary = sys.argv[1] if len(sys.argv) > 1 else "build/qemu-system-arm"
+    # The machine validates the SecureROM image size during initialization.
+    # A zero-filled 64 KiB placeholder is sufficient here because this test
+    # never releases the CPU or executes firmware instructions.
+    rom_fd, rom_path = tempfile.mkstemp(prefix="n81-test-rom-")
+    with os.fdopen(rom_fd, "wb") as rom_file:
+        rom_file.write(bytes(65536))
+
     process = subprocess.Popen(
         [
             binary,
-            "-M", "iPod-Touch-4G,bootrom=/dev/null",
+            "-M", f"iPod-Touch-4G,bootrom={rom_path}",
             "-nodefaults",
             "-display", "none",
             "-S",
@@ -137,6 +146,7 @@ def main():
         if process.poll() is None:
             process.kill()
             process.wait()
+        os.unlink(rom_path)
 
 
 if __name__ == "__main__":
