@@ -94,7 +94,7 @@ def main():
                 )
 
             response = command(
-                stream, stream,
+                stream, writer,
                 {
                     "execute": "qom-get",
                     "arguments": {"path": "/machine", "property": "boot-source"},
@@ -107,7 +107,7 @@ def main():
                 )
 
             mutation = command(
-                stream, stream,
+                stream, writer,
                 {
                     "execute": "qom-set",
                     "arguments": {
@@ -123,7 +123,7 @@ def main():
                 )
 
             unchanged = command(
-                stream, stream,
+                stream, writer,
                 {
                     "execute": "qom-get",
                     "arguments": {"path": "/machine", "property": "boot-source"},
@@ -135,7 +135,7 @@ def main():
                 )
 
             cable = command(
-                stream, stream,
+                stream, writer,
                 {
                     "execute": "qom-set",
                     "arguments": {
@@ -149,7 +149,7 @@ def main():
                 raise AssertionError(f"Could not detach USB cable: {cable!r}")
 
             detached = command(
-                stream, stream,
+                stream, writer,
                 {
                     "execute": "qom-get",
                     "arguments": {"path": "/machine", "property": "usb-cable"},
@@ -159,7 +159,7 @@ def main():
                 raise AssertionError(f"Expected usb-cable=false, got {detached!r}")
 
             after_detach = command(
-                stream, stream,
+                stream, writer,
                 {
                     "execute": "qom-get",
                     "arguments": {"path": "/machine", "property": "boot-source"},
