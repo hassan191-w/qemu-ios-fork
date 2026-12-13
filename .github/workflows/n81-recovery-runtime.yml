@@ -1,0 +1,196 @@
+name: N81 Recovery KBoot runtime probe
+
+on:
+  push:
+    branches:
+      - feat/n81-recovery-dfu-backend-contract
+    paths:
+      - ".github/workflows/n81-recovery-runtime.yml"
+      - "hw/arm/ipad1.c"
+      - "hw/arm/meson.build"
+      - "tests/n81/**"
+  pull_request:
+    branches:
+      - feat/n81-recovery-dfu-backend-contract
+    paths:
+      - ".github/workflows/n81-recovery-runtime.yml"
+      - "hw/arm/ipad1.c"
+      - "hw/arm/meson.build"
+      - "tests/n81/**"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: n81-recovery-runtime-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  recovery-kboot:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - name: Check out QEMU fork
+        uses: actions/checkout@v4
+
+      - name: Check out FirmwareKit source
+        uses: actions/checkout@v4
+        with:
+          repository: hassan191-w/Un1box
+          ref: feat/ipod-touch-battery-usb-simulation
+          path: firmwarekit-source
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            build-essential bison flex libglib2.0-dev libssl-dev \
+            libpixman-1-dev libslirp-dev libfdt-dev ninja-build \
+            pkg-config python3 python3-venv curl
+
+      - name: Install Rust stable
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Build FirmwareKit
+        working-directory: firmwarekit-source
+        run: cargo build --locked --release -p lighttouch-firmware --bin firmwarekit
+
+      - name: Download and verify official iOS 6.1.6 IPSW
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p firmwarekit-source/.work
+          curl --fail --location --retry 3 --retry-delay 5 --connect-timeout 30 \
+            --output firmwarekit-source/.work/firmware.ipsw \
+            https://secure-appldnld.apple.com/iOS6.1/031-3211.20140221.Placef/iPod4,1_6.1.6_10B500_Restore.ipsw
+          test "$(stat -c '%s' firmwarekit-source/.work/firmware.ipsw)" = "888894104"
+          echo "693bb78c8f6baf4186f7797bf3a0ef7d3b18255e  firmwarekit-source/.work/firmware.ipsw" | sha1sum -c -
+          echo "1f6096c3298c87172f431e4924a4cf3c53298e5920f4b6c817929aa32d90c5ff  firmwarekit-source/.work/firmware.ipsw" | sha256sum -c -
+
+      - name: Decrypt Recovery ramdisk and build N81 Recovery KBoot bundle
+        working-directory: firmwarekit-source
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p .work/decrypted .work/report
+          ./target/release/firmwarekit decrypt \
+            --catalog Portable/firmware/firmware-catalog.json \
+            --id n81ap-10B500 \
+            --ipsw .work/firmware.ipsw \
+            --out .work/decrypted \
+            --no-rootfs > .work/report/decrypted-components.txt
+          restore_component="$(python3 - <<'PY'
+          import json
+          catalog = json.load(open("Portable/firmware/firmware-catalog.json"))
+          entry = next(item for item in catalog["entries"] if item.get("id") == "n81ap-10B500")
+          print(entry["keys"]["RestoreRamDisk"]["file"])
+          PY
+          )"
+          ramdisk=".work/decrypted/${restore_component%.dmg}-ramdisk.dmg"
+          test -s "$ramdisk"
+          cp "$ramdisk" .work/RestoreRamDisk.raw.hfs
+          ./target/release/firmwarekit hfs-list .work/RestoreRamDisk.raw.hfs > .work/report/recovery-files.jsonl
+          ./target/release/firmwarekit kboot \
+            --decrypted .work/decrypted \
+            --seed n81ap-10B500-recovery-runtime-ci \
+            --storage 16g \
+            --model MC540 \
+            --ramdisk .work/RestoreRamDisk.raw.hfs \
+            --out .work/n81-recovery-kboot.bin
+          python3 - <<'PY'
+          import hashlib, json, pathlib, struct, sys
+          p = pathlib.Path(".work/n81-recovery-kboot.bin")
+          image = p.read_bytes()
+          if len(image) < 24 or image[-24:-16] != b"K48KBOOT":
+              sys.exit("Missing K48KBOOT trailer")
+          load, entry, bootargs, image_len = struct.unpack("<IIII", image[-16:])
+          if image_len > len(image) - 24 or not (0x40000000 <= load < 0x50000000):
+              sys.exit("Invalid KBoot image bounds")
+          if not (0x40000000 <= entry < 0x50000000 and 0x40000000 <= bootargs < 0x50000000):
+              sys.exit("KBoot entry or boot-args address is outside N81 DRAM")
+          args = image[bootargs - load + 0x38:image_len].split(b"\\0", 1)[0].decode("ascii", "replace")
+          if not args.endswith("rd=md0"):
+              sys.exit(f"Recovery boot arguments do not select md0: {args!r}")
+          report = {
+              "target": "n81ap-10B500",
+              "bytes": len(image),
+              "sha256": hashlib.sha256(image).hexdigest(),
+              "load_pa": f"0x{load:08x}",
+              "entry_pa": f"0x{entry:08x}",
+              "bootargs_pa": f"0x{bootargs:08x}",
+              "image_bytes": image_len,
+              "boot_args": args,
+              "runtime_boot_confirmed": False
+          }
+          pathlib.Path(".work/report/recovery-kboot-build.json").write_text(json.dumps(report, indent=2) + "\\n")
+          print(json.dumps(report, indent=2))
+          PY
+
+      - name: Configure and compile QEMU ARM system emulator
+        run: |
+          set -euo pipefail
+          ./configure \
+            --target-list=arm-softmmu \
+            --disable-werror --disable-docs --disable-rust \
+            --disable-gtk --disable-sdl --disable-vnc --disable-curses \
+            --disable-opengl --disable-virtfs --disable-tools
+          ninja -C build qemu-system-arm
+          build/qemu-system-arm -M help | grep -F "iPod-Touch-4G"
+
+      - name: Run Recovery KBoot under QEMU and capture serial output
+        shell: bash
+        run: |
+          set -uo pipefail
+          mkdir -p .work
+          : > .work/n81-recovery-serial.log
+          set +e
+          timeout --signal=TERM --kill-after=10s 300s \
+            build/qemu-system-arm \
+              -M iPod-Touch-4G,kboot=firmwarekit-source/.work/n81-recovery-kboot.bin \
+              -display none \
+              -monitor none \
+              -serial file:.work/n81-recovery-serial.log \
+              -no-reboot
+          qemu_rc=$?
+          set -e
+          if [ "$qemu_rc" -ne 0 ] && [ "$qemu_rc" -ne 124 ] && [ "$qemu_rc" -ne 137 ]; then
+            echo "QEMU exited unexpectedly: $qemu_rc" >&2
+            exit "$qemu_rc"
+          fi
+          python3 - <<'PY'
+          import json, pathlib, re, sys
+          log = pathlib.Path(".work/n81-recovery-serial.log").read_text(errors="replace")
+          report = {
+              "qemu_exit_code": int(__import__("os").environ.get("QEMU_EXIT_CODE", "0")),
+              "serial_bytes": len(log.encode()),
+              "kernel_banner_seen": bool(re.search(r"Darwin Kernel Version|xnu-[0-9]", log, re.I)),
+              "launchd_seen": bool(re.search(r"launchd", log, re.I)),
+              "restore_service_seen": bool(re.search(r"restored_external|mobile.?restore", log, re.I)),
+              "runtime_boot_confirmed": False,
+              "note": "Serial markers are diagnostic only; no trusted Recovery-ready reporter is implemented yet."
+          }
+          pathlib.Path(".work/n81-recovery-runtime-report.json").write_text(json.dumps(report, indent=2) + "\\n")
+          print(json.dumps(report, indent=2))
+          if not report["kernel_banner_seen"]:
+              sys.exit("No XNU kernel banner observed; Recovery runtime probe did not reach the kernel evidence gate.")
+          PY
+        env:
+          QEMU_EXIT_CODE: ${{ job.status == 'success' && '0' || '1' }}
+
+      - name: Upload Recovery runtime diagnostics (no firmware images)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: n81-recovery-runtime-diagnostics
+          path: |
+            .work/n81-recovery-serial.log
+            .work/n81-recovery-runtime-report.json
+            firmwarekit-source/.work/report/recovery-kboot-build.json
+            firmwarekit-source/.work/report/recovery-files.jsonl
+          if-no-files-found: warn
+          retention-days: 7
+
+      - name: Remove downloaded and decrypted firmware
+        if: always()
+        run: rm -rf .work firmwarekit-source/.work
