@@ -109,7 +109,8 @@ jobs:
               sys.exit("Invalid KBoot image bounds")
           if not (0x40000000 <= entry < 0x50000000 and 0x40000000 <= bootargs < 0x50000000):
               sys.exit("KBoot entry or boot-args address is outside N81 DRAM")
-          args = image[bootargs - load + 0x38:image_len].split(b"\\0", 1)[0].decode("ascii", "replace")
+          args_blob = image[bootargs - load + 0x38:image_len]
+          args = args_blob.split(bytes([0]), 1)[0].decode("ascii", "replace")
           if not args.endswith("rd=md0"):
               sys.exit(f"Recovery boot arguments do not select md0: {args!r}")
           report = {
