@@ -98,3 +98,50 @@ correct N81 SecureROM or that DFU works.
 Until the relevant acceptance gates pass, advertise only the modes actually supported.
 USB cable state may be shown separately, but must not turn an unknown guest state into
 Recovery or DFU. Keep the existing conservative N81 capability flags unchanged.
+
+
+## Concrete guest-state evidence protocol (design, not yet implemented)
+
+The next Recovery signal must be guest-originated. A host-side command such as
+`qom-set`, selecting a Recovery bundle, or entering a UI mode must never set the
+observed state.
+
+A suitable implementation can extend the existing guest-call boundary, but must use
+a new, versioned call number rather than overloading `QC_GLES_PING`:
+
+1. When the VM is created, the engine creates a fresh session generation and a
+   random challenge. The challenge is not a firmware secret; it prevents stale
+   reports from a previous VM session being mistaken for current evidence.
+2. A small Recovery-only guest component reports a fixed state code and the
+   challenge after Recovery userspace has completed its own readiness checks.
+   The component must not be included in the normal OS image.
+3. The A4 machine validates the call number, protocol version, challenge, board
+   identity (N81), and allowed transition. Unknown codes and stale challenges are
+   rejected.
+4. The engine records the observation with its evidence source and session
+   generation. A host thread reads a copied, size-tagged snapshot through atomics
+   or a lock-protected API; it must not walk QOM or machine state directly.
+5. Reset, VM teardown, or a new boot generation clears the observation before the
+   next guest can report. A normal-OS report is accepted only from a separate
+   normal-OS guest component.
+6. The Android frontend displays the observed state only. It cannot submit a
+   guest-state report on the guest's behalf.
+
+The first implementation should support only `starting`, `recovery_os`, and
+`normal_os`. DFU remains out of scope for this protocol: it requires a real N81
+SecureROM execution path and independent USB DFU enumeration/transport evidence.
+
+### Required tests for the protocol
+
+- Reject an incorrect challenge, unsupported protocol version, unknown state code,
+  and report from a non-N81 board.
+- Reject a report from a previous session after reset and after VM restart.
+- Verify that a host-side boot-path selection cannot change observed state.
+- Verify that cable attach/detach does not change observed state.
+- Verify that only the Recovery guest component can publish `recovery_os`.
+- Poll the portable status API from a non-QEMU host thread while the VM resets;
+  the result must be race-free and return `unknown`/ `starting` during transition.
+
+This section is an implementation contract only. Until the guest component, engine
+storage, portable readback, and tests exist, the machine must not report Recovery as
+confirmed.
