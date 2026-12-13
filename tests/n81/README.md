@@ -29,3 +29,26 @@ a separate SecureROM-backed test and observable USB DFU transport behavior.
 The firmware images and device-specific assets are not stored in this repository;
 tests that require them must fetch and verify the exact IPSW/build and record
 checksums without committing proprietary firmware.
+
+
+## Paused KBoot loader smoke test
+
+When a verified N81 KBoot bundle is available (including a Recovery KBoot bundle),
+run:
+
+```sh
+python3 tests/n81/test_kboot_loader.py build/qemu-system-arm /path/to/n81-kboot.bin
+```
+
+This starts `iPod-Touch-4G` with `kboot=<bundle>`, negotiates QMP, verifies
+that the machine reports the configured `kboot` entry, and checks that the
+CPU remains paused. QEMU's reset path stages and parses the KBoot image before
+the test completes, but `-S` prevents guest instructions from executing.
+
+A PASS therefore checks loader compatibility only. It does **not** prove kernel
+entry, Recovery boot, launchd readiness, or DFU. The test is intentionally not
+wired into the compile-only workflow because that workflow does not produce or
+retain a verified firmware bundle. The firmware-producing workflow should call
+this test while its temporary artifact is available, then run a separate
+unpaused runtime test with a Recovery-specific readiness signal before claiming
+Recovery support.
