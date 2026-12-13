@@ -2038,6 +2038,27 @@ static void ipad1_set_iboot(Object *obj, const char *value, Error **errp)
     s->iboot_path = g_strdup(value);
 }
 
+static char *ipad1_get_boot_source(Object *obj, Error **errp)
+{
+    IPad1MachineState *s = IPAD1_MACHINE(obj);
+
+    /*
+     * This reports the configured entry path only. It is deliberately not
+     * named boot-mode: selecting a KBoot bundle or SecureROM does not prove
+     * that the guest reached iOS, Recovery, or DFU.
+     */
+    if (s->bootrom_path) {
+        return g_strdup("secure-rom");
+    }
+    if (s->iboot_path) {
+        return g_strdup("iboot");
+    }
+    if (s->kboot_path) {
+        return g_strdup("kboot");
+    }
+    return g_strdup("unset");
+}
+
 static char *ipad1_get_bootrom(Object *obj, Error **errp)
 {
     return g_strdup(IPAD1_MACHINE(obj)->bootrom_path);
@@ -2590,6 +2611,11 @@ static void ipad1_class_init(ObjectClass *klass, const void *data)
         "Per-IPSW AES-256 KBAG || IV-key records (96 bytes each)");
     object_class_property_add_str(klass, "bootrom", ipad1_get_bootrom,
                                   ipad1_set_bootrom);
+    object_class_property_add_str(klass, "boot-source",
+                                  ipad1_get_boot_source, NULL);
+    object_class_property_set_description(klass, "boot-source",
+        "Read-only configured entry path: kboot, iboot, secure-rom, or unset; "
+        "does not report the guest's observed operating mode");
     object_class_property_set_description(klass, "bootrom",
         "A4 SecureROM dump (65536 bytes), entered at reset");
     object_class_property_add_str(klass, "panel", ipad1_get_panel, ipad1_set_panel);
