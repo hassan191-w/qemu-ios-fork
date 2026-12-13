@@ -166,9 +166,10 @@ endif
 
 
 # The iOS AES/PKE models call OpenSSL directly, independent of QEMU's cipher backend.
-if host_os == 'windows'
-  arm_ss.add(when: 'CONFIG_IPOD_TOUCH_2G', if_true: dependency('libcrypto'))
-endif
+# Keep this dependency explicit on every host: otherwise the device objects compile
+# successfully but the final qemu-system-arm link fails with unresolved AES/BN symbols.
+ipod_crypto = dependency('libcrypto')
+arm_ss.add(when: 'CONFIG_IPOD_TOUCH_2G', if_true: ipod_crypto)
 
 hw_arch += {'arm': arm_ss}
 hw_common_arch += {'arm': arm_common_ss}
