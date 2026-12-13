@@ -92,9 +92,47 @@ def main():
                 f"boot-source changed after rejected mutation: {unchanged!r}"
             )
 
+        # Cable state is an independent runtime input. Toggling it must not
+        # promote an unknown guest into Recovery or DFU.
+        cable = command(
+            process,
+            {
+                "execute": "qom-set",
+                "arguments": {
+                    "path": "/machine",
+                    "property": "usb-cable",
+                    "value": False,
+                },
+            },
+        )
+        if "return" not in cable:
+            raise AssertionError(f"Could not detach the emulated USB cable: {cable!r}")
+
+        detached = command(
+            process,
+            {
+                "execute": "qom-get",
+                "arguments": {"path": "/machine", "property": "usb-cable"},
+            },
+        )
+        if detached.get("return") is not False:
+            raise AssertionError(f"Expected usb-cable=false, got {detached!r}")
+
+        after_detach = command(
+            process,
+            {
+                "execute": "qom-get",
+                "arguments": {"path": "/machine", "property": "boot-source"},
+            },
+        )
+        if after_detach.get("return") != "unset":
+            raise AssertionError(
+                f"USB detach incorrectly changed boot-source: {after_detach!r}"
+            )
+
         command(process, {"execute": "quit"})
         process.wait(timeout=10)
-        print("PASS: iPod-Touch-4G boot-source is readable and read-only over QMP")
+        print("PASS: boot-source is read-only and independent of USB cable state")
     finally:
         if process.poll() is None:
             process.kill()
