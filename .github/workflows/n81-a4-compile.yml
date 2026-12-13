@@ -62,3 +62,6 @@ jobs:
       - name: Verify N81 machine is registered
         run: |
           build/qemu-system-arm -M help | grep -F "iPod-Touch-4G"
+
+      - name: Smoke-test N81 boot-source QMP property
+        run: python3 tests/n81/test_boot_source_qmp.py build/qemu-system-arm
