@@ -180,3 +180,20 @@ This source inspection narrows the implementation path but does not establish
 that a Recovery guest agent exists or that N81 Recovery has booted. The portable
 frontend capability flags remain unchanged until the guest reporter, engine
 state lifecycle, readback API, and end-to-end tests are implemented.
+
+
+## Existing package loader is not a Recovery reporter
+
+Source inspection found `contrib/it-boot/it_boot.c`, which uses the existing
+`QC_PKG_OFFER` / `QC_PKG_READ` / `QC_PKG_REPORT` calls to stage and launch
+packages from the normal installed system. Its documented launch path is a
+`launchd` job on the system volume. That makes it useful infrastructure for
+normal-OS guest components, but it is not evidence that the N81 Recovery
+ramdisk has started or reached userspace readiness.
+
+No N81 Recovery-specific guest reporter was identified in the inspected paths.
+The Recovery implementation must therefore include or build a small reporter
+into the Recovery environment itself (or establish an equivalent guest-originated
+signal from that environment). Reusing a normal-system `it_boot` report would
+conflate two different boot environments and must not be accepted as
+`recovery_os` evidence.
