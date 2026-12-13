@@ -21,6 +21,25 @@ boot selection, guest boot-state evidence, and USB cable attachment.
 - The current portable iOS UI header exposes board, frame, touch, input, and motion
   interfaces, but no boot-mode request or guest boot-mode readback.
 
+## Implemented first observability step
+
+The A4 machine now exposes a read-only QOM property named `boot-source`:
+
+- `kboot` when the machine is configured with `kboot=`
+- `iboot` when configured with `iboot=`
+- `secure-rom` when configured with `bootrom=`
+- `unset` before a boot input is selected
+
+A QMP client can inspect the configured input with:
+
+```json
+{ "execute": "qom-get", "arguments": { "path": "/machine", "property": "boot-source" } }
+```
+
+This is intentionally only configuration observability. It does not claim that a kernel,
+Recovery userspace, SecureROM, or DFU state has actually been reached. The portable UI
+ABI still needs a separate guest-state signal before a frontend can advertise those modes.
+
 ## Required engine contract
 
 The frontend must not infer Recovery or DFU from a selected UI tab, an attached cable,
