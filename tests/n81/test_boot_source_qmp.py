@@ -62,9 +62,39 @@ def main():
                 f"Expected an unconfigured machine to report boot-source=unset, got {value!r}"
             )
 
+        # The property describes machine configuration; QMP clients must not
+        # be able to turn it into a guest Recovery/DFU status flag.
+        mutation = command(
+            process,
+            {
+                "execute": "qom-set",
+                "arguments": {
+                    "path": "/machine",
+                    "property": "boot-source",
+                    "value": "recovery",
+                },
+            },
+        )
+        if "error" not in mutation:
+            raise AssertionError(
+                f"Expected boot-source to be read-only, got {mutation!r}"
+            )
+
+        unchanged = command(
+            process,
+            {
+                "execute": "qom-get",
+                "arguments": {"path": "/machine", "property": "boot-source"},
+            },
+        )
+        if unchanged.get("return") != "unset":
+            raise AssertionError(
+                f"boot-source changed after rejected mutation: {unchanged!r}"
+            )
+
         command(process, {"execute": "quit"})
         process.wait(timeout=10)
-        print("PASS: iPod-Touch-4G exposes boot-source=unset over QMP")
+        print("PASS: iPod-Touch-4G boot-source is readable and read-only over QMP")
     finally:
         if process.poll() is None:
             process.kill()
