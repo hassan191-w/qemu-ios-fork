@@ -145,3 +145,38 @@ SecureROM execution path and independent USB DFU enumeration/transport evidence.
 This section is an implementation contract only. Until the guest component, engine
 storage, portable readback, and tests exist, the machine must not report Recovery as
 confirmed.
+
+
+## Existing guest-call ABI constraints (verified in source)
+
+The A4 machine already has a guest-call trap at CP15 `QEMU_CALL`. Its handler in
+`hw/arm/ipad1.c` reads a `qemu_call_t`, dispatches the call number, and writes the
+response. The shared wire definitions live in
+`include/hw/arm/guest-services/general.h`.
+
+The current wire layout is frozen:
+
+- `qemu_call_t` is exactly 52 bytes: 4-byte call number, 32-byte argument union,
+  8-byte return value, and 8-byte error field.
+- The header contains a build-time assertion for this size because existing guest
+  agents compiled into NAND images use the same offsets.
+- Any new boot-state request must therefore use an argument structure no larger
+  than 32 bytes. Widening the union would silently move the response fields and
+  break already-shipped agents.
+- `QC_GLES_PING` (0x141) is only a trap/liveness probe. Its successful response
+  proves that a guest instruction reached the host handler; it does not prove
+  Recovery, normal OS, or DFU state.
+- The currently defined guest-call IDs extend through `QC_PKG_REPORT` (0x172).
+  A future boot-state call needs an explicitly allocated, versioned ID and a
+  matching guest-side implementation; no such ID or implementation is added by
+  this documentation change.
+
+The handler in `ipad1.c` already obtains the BQL for calls that need machine
+state. Any boot-state observation must be recorded on that QEMU-thread path and
+published to the host through a separate copied/status API. The Android thread
+must not inspect machine/QOM state directly.
+
+This source inspection narrows the implementation path but does not establish
+that a Recovery guest agent exists or that N81 Recovery has booted. The portable
+frontend capability flags remain unchanged until the guest reporter, engine
+state lifecycle, readback API, and end-to-end tests are implemented.
