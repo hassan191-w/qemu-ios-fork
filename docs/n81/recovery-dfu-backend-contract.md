@@ -220,3 +220,43 @@ Tests must include a normal-OS guest attempting to submit the Recovery state and
 confirm that the host refuses to promote it to verified Recovery. If the current
 emulated boot chain cannot establish that trust boundary, the UI must label the
 result as an unverified guest claim rather than confirmed Recovery.
+
+## Recovery KBoot artifact and QEMU loader compatibility (2026-12-13)
+
+A separate FirmwareKit CI run for `n81ap-10B500` successfully decrypted the official
+RestoreRamDisk, checked the Recovery filesystem, and built a Recovery KBoot bundle.
+Its non-firmware report recorded:
+
+- bundle size: 23,763,008 bytes;
+- SHA-256: `8a463ef74b31d2af2bd8743a1af6ce83bae492799fc090d10e7866a9db6a25d7`;
+- load address: `0x40000000`;
+- entry address: `0x40086084`;
+- boot-arguments address: `0x41642000`;
+- boot arguments end in `rd=md0`;
+- Recovery userspace checks found all required files, including `sbin/launchd`,
+  `private/etc/rc.boot`, and `usr/local/bin/restored_external`.
+
+The workflow explicitly deleted the generated firmware bundle after validation and
+reported `runtime_boot_confirmed: false`. The report is evidence of a structurally
+built artifact and populated Recovery filesystem only; it is not evidence that the
+kernel or Recovery userspace ran.
+
+Source inspection of `ipad1_cpu_reset()` shows that the existing `kboot=` path
+accepts the generic `K48KBOOT` trailer, stages the kernel image at its declared
+physical load address, loads each declared `K48SEG` segment, sets r0 to the
+boot-arguments address, and starts at the declared entry address. It does not
+currently branch on a Recovery-specific mode. The reported N81 addresses are
+inside the board's 256 MiB DRAM window, so there is no obvious address-range
+conflict with the existing loader. This is a compatibility indication, not a
+runtime result.
+
+### Next runtime gate
+
+The next test must preserve the generated Recovery KBoot bundle long enough to
+launch the compiled `qemu-system-arm` with
+`-M iPod-Touch-4G,kboot=<bundle>`, capture guest serial output, and observe
+Recovery-specific userspace readiness. The test must fail closed if it sees only
+QEMU process startup, a KBoot trailer, kernel entry, or a generic guest-call ping.
+A successful result must identify the Recovery environment itself. Until that
+test passes, Recovery remains unconfirmed and the frontend capability flags stay
+unchanged.
