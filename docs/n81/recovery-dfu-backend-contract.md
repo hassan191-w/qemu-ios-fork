@@ -197,3 +197,26 @@ into the Recovery environment itself (or establish an equivalent guest-originate
 signal from that environment). Reusing a normal-system `it_boot` report would
 conflate two different boot environments and must not be accepted as
 `recovery_os` evidence.
+
+
+## Trust boundary: a guest report is an observation, not cryptographic proof
+
+The CP15 guest-call interface is callable by guest code; the host does not currently
+authenticate the identity of the calling process or prove that a particular
+Recovery ramdisk supplied the call. A per-session challenge prevents stale reports
+from an earlier VM generation, but it does not by itself prevent a normal guest
+kernel or userspace process from requesting the challenge and submitting a
+`recovery_os` value.
+
+Therefore the proposed guest reporter protocol is suitable for lifecycle
+instrumentation and debugging only until the source of the report is bound to a
+trusted boot fact. Before the frontend labels Recovery as verified, the engine
+needs an independently checked basis for that binding (for example, a measured
+and authenticated Recovery boot artifact/chain with a board-appropriate trust
+anchor). A guest-provided state string, a successful QEMU_CALL, USB cable state,
+or a selected `kboot=` / `iboot=` path is not sufficient on its own.
+
+Tests must include a normal-OS guest attempting to submit the Recovery state and
+confirm that the host refuses to promote it to verified Recovery. If the current
+emulated boot chain cannot establish that trust boundary, the UI must label the
+result as an unverified guest claim rather than confirmed Recovery.
