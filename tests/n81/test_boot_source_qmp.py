@@ -134,6 +134,45 @@ def main():
                     f"boot-source changed after rejected mutation: {unchanged!r}"
                 )
 
+            attached = command(
+                stream, writer,
+                {
+                    "execute": "qom-set",
+                    "arguments": {
+                        "path": "/machine",
+                        "property": "usb-cable",
+                        "value": True,
+                    },
+                },
+            )
+            if "return" not in attached:
+                raise AssertionError(f"Could not attach USB cable: {attached!r}")
+
+            attached_state = command(
+                stream, writer,
+                {
+                    "execute": "qom-get",
+                    "arguments": {"path": "/machine", "property": "usb-cable"},
+                },
+            )
+            if attached_state.get("return") is not True:
+                raise AssertionError(
+                    f"Expected usb-cable=true, got {attached_state!r}"
+                )
+
+            after_attach = command(
+                stream, writer,
+                {
+                    "execute": "qom-get",
+                    "arguments": {"path": "/machine", "property": "boot-source"},
+                },
+            )
+            if after_attach.get("return") != "secure-rom":
+                raise AssertionError(
+                    "USB attach incorrectly changed boot-source: "
+                    f"{after_attach!r}"
+                )
+
             cable = command(
                 stream, writer,
                 {
@@ -174,7 +213,7 @@ def main():
             command(stream, writer, {"execute": "quit"})
             process.wait(timeout=10)
             print(
-                "PASS: boot-source is read-only and independent of USB cable state"
+                "PASS: boot-source is read-only and independent of USB attach/detach state"
             )
         finally:
             if stream is not None:
