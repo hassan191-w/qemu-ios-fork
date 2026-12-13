@@ -3,149 +3,183 @@
 
 import json
 import os
+import socket
 import subprocess
 import sys
 import tempfile
+import time
 
 
-def read_qmp(process):
-    line = process.stdout.readline()
-    if not line:
-        stderr = process.stderr.read()
-        raise RuntimeError(f"QEMU closed the QMP stream unexpectedly: {stderr}")
-    return json.loads(line)
-
-
-def command(process, payload):
-    process.stdin.write(json.dumps(payload) + "\n")
-    process.stdin.flush()
+def read_qmp(stream):
     while True:
-        message = read_qmp(process)
+        line = stream.readline()
+        if not line:
+            raise RuntimeError("QEMU closed the QMP stream unexpectedly")
+        # Be tolerant of harmless blank lines around the JSON stream.
+        if line.strip():
+            try:
+                return json.loads(line)
+            except json.JSONDecodeError as exc:
+                raise RuntimeError(f"Invalid QMP JSON line: {line!r}") from exc
+
+
+def command(stream, writer, payload):
+    writer.write(json.dumps(payload) + "\n")
+    writer.flush()
+    while True:
+        message = read_qmp(stream)
         if "event" not in message:
             return message
+
+
+def connect_qmp(path, process):
+    deadline = time.monotonic() + 10
+    last_error = None
+    while time.monotonic() < deadline:
+        if process.poll() is not None:
+            raise RuntimeError(
+                f"QEMU exited before opening QMP (exit={process.returncode})"
+            )
+        try:
+            return socket.socket(socket.AF_UNIX, socket.SOCK_STREAM).connect(path)
+        except (FileNotFoundError, ConnectionRefusedError) as exc:
+            last_error = exc
+            time.sleep(0.05)
+    raise RuntimeError(f"Timed out connecting to QMP socket: {last_error}")
 
 
 def main():
     binary = sys.argv[1] if len(sys.argv) > 1 else "build/qemu-system-arm"
     # The machine validates the SecureROM image size during initialization.
-    # A zero-filled 64 KiB placeholder is sufficient here because this test
-    # never releases the CPU or executes firmware instructions.
+    # A zero-filled placeholder is sufficient because this test never releases
+    # the CPU or executes firmware instructions.
     rom_fd, rom_path = tempfile.mkstemp(prefix="n81-test-rom-")
     with os.fdopen(rom_fd, "wb") as rom_file:
         rom_file.write(bytes(65536))
 
-    process = subprocess.Popen(
-        [
-            binary,
-            "-M", f"iPod-Touch-4G,bootrom={rom_path}",
-            "-display", "none",
-            "-S",
-            "-qmp", "stdio",
-        ],
-        stdin=subprocess.PIPE,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.PIPE,
-        text=True,
-        bufsize=1,
-    )
-    try:
-        greeting = read_qmp(process)
-        if "QMP" not in greeting:
-            raise RuntimeError(f"Missing QMP greeting: {greeting!r}")
-
-        capabilities = command(process, {"execute": "qmp_capabilities"})
-        if "return" not in capabilities:
-            raise RuntimeError(f"QMP capability negotiation failed: {capabilities!r}")
-
-        response = command(
-            process,
-            {
-                "execute": "qom-get",
-                "arguments": {"path": "/machine", "property": "boot-source"},
-            },
+    with tempfile.TemporaryDirectory(prefix="n81-qmp-") as temp_dir:
+        qmp_path = os.path.join(temp_dir, "qmp.sock")
+        process = subprocess.Popen(
+            [
+                binary,
+                "-M", f"iPod-Touch-4G,bootrom={rom_path}",
+                "-display", "none",
+                "-S",
+                "-qmp", f"unix:{qmp_path},server=on,wait=off",
+            ],
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.PIPE,
+            text=True,
         )
-        value = response.get("return")
-        if value != "secure-rom":
-            raise AssertionError(
-                f"Expected bootrom=/dev/null to report boot-source=secure-rom, got {value!r}"
-            )
+        connection = None
+        stream = None
+        try:
+            connection = connect_qmp(qmp_path, process)
+            connection.settimeout(10)
+            stream = connection.makefile("r+", encoding="utf-8", newline="\n")
+            greeting = read_qmp(stream)
+            if "QMP" not in greeting:
+                raise RuntimeError(f"Missing QMP greeting: {greeting!r}")
 
-        # The property describes machine configuration; QMP clients must not
-        # be able to turn it into a guest Recovery/DFU status flag.
-        mutation = command(
-            process,
-            {
-                "execute": "qom-set",
-                "arguments": {
-                    "path": "/machine",
-                    "property": "boot-source",
-                    "value": "recovery",
+            capabilities = command(stream, stream, {"execute": "qmp_capabilities"})
+            if "return" not in capabilities:
+                raise RuntimeError(
+                    f"QMP capability negotiation failed: {capabilities!r}"
+                )
+
+            response = command(
+                stream, stream,
+                {
+                    "execute": "qom-get",
+                    "arguments": {"path": "/machine", "property": "boot-source"},
                 },
-            },
-        )
-        if "error" not in mutation:
-            raise AssertionError(
-                f"Expected boot-source to be read-only, got {mutation!r}"
             )
+            if response.get("return") != "secure-rom":
+                raise AssertionError(
+                    "Expected bootrom placeholder to report boot-source=secure-rom, "
+                    f"got {response!r}"
+                )
 
-        unchanged = command(
-            process,
-            {
-                "execute": "qom-get",
-                "arguments": {"path": "/machine", "property": "boot-source"},
-            },
-        )
-        if unchanged.get("return") != "secure-rom":
-            raise AssertionError(
-                f"boot-source changed after rejected mutation: {unchanged!r}"
-            )
-
-        # Cable state is an independent runtime input. Toggling it must not
-        # promote an unknown guest into Recovery or DFU.
-        cable = command(
-            process,
-            {
-                "execute": "qom-set",
-                "arguments": {
-                    "path": "/machine",
-                    "property": "usb-cable",
-                    "value": False,
+            mutation = command(
+                stream, stream,
+                {
+                    "execute": "qom-set",
+                    "arguments": {
+                        "path": "/machine",
+                        "property": "boot-source",
+                        "value": "recovery",
+                    },
                 },
-            },
-        )
-        if "return" not in cable:
-            raise AssertionError(f"Could not detach the emulated USB cable: {cable!r}")
-
-        detached = command(
-            process,
-            {
-                "execute": "qom-get",
-                "arguments": {"path": "/machine", "property": "usb-cable"},
-            },
-        )
-        if detached.get("return") is not False:
-            raise AssertionError(f"Expected usb-cable=false, got {detached!r}")
-
-        after_detach = command(
-            process,
-            {
-                "execute": "qom-get",
-                "arguments": {"path": "/machine", "property": "boot-source"},
-            },
-        )
-        if after_detach.get("return") != "secure-rom":
-            raise AssertionError(
-                f"USB detach incorrectly changed boot-source: {after_detach!r}"
             )
+            if "error" not in mutation:
+                raise AssertionError(
+                    f"Expected boot-source to be read-only, got {mutation!r}"
+                )
 
-        command(process, {"execute": "quit"})
-        process.wait(timeout=10)
-        print("PASS: boot-source is read-only and independent of USB cable state")
-    finally:
-        if process.poll() is None:
-            process.kill()
-            process.wait()
-        os.unlink(rom_path)
+            unchanged = command(
+                stream, stream,
+                {
+                    "execute": "qom-get",
+                    "arguments": {"path": "/machine", "property": "boot-source"},
+                },
+            )
+            if unchanged.get("return") != "secure-rom":
+                raise AssertionError(
+                    f"boot-source changed after rejected mutation: {unchanged!r}"
+                )
+
+            cable = command(
+                stream, stream,
+                {
+                    "execute": "qom-set",
+                    "arguments": {
+                        "path": "/machine",
+                        "property": "usb-cable",
+                        "value": False,
+                    },
+                },
+            )
+            if "return" not in cable:
+                raise AssertionError(f"Could not detach USB cable: {cable!r}")
+
+            detached = command(
+                stream, stream,
+                {
+                    "execute": "qom-get",
+                    "arguments": {"path": "/machine", "property": "usb-cable"},
+                },
+            )
+            if detached.get("return") is not False:
+                raise AssertionError(f"Expected usb-cable=false, got {detached!r}")
+
+            after_detach = command(
+                stream, stream,
+                {
+                    "execute": "qom-get",
+                    "arguments": {"path": "/machine", "property": "boot-source"},
+                },
+            )
+            if after_detach.get("return") != "secure-rom":
+                raise AssertionError(
+                    "USB detach incorrectly changed boot-source: "
+                    f"{after_detach!r}"
+                )
+
+            command(stream, stream, {"execute": "quit"})
+            process.wait(timeout=10)
+            print(
+                "PASS: boot-source is read-only and independent of USB cable state"
+            )
+        finally:
+            if stream is not None:
+                stream.close()
+            if connection is not None:
+                connection.close()
+            if process.poll() is None:
+                process.kill()
+                process.wait()
+    os.unlink(rom_path)
 
 
 if __name__ == "__main__":
