@@ -8,12 +8,12 @@ Run after building `qemu-system-arm`:
 python3 tests/n81/test_boot_source_qmp.py build/qemu-system-arm
 ```
 
-The test starts the N81 machine paused with a placeholder `bootrom=/dev/null` path.
+The test creates a temporary 65,536-byte zero-filled SecureROM placeholder and starts the N81 machine paused with `bootrom=<temporary-file>`. The placeholder satisfies the machine's image-size validation only; the CPU remains paused and no firmware instructions execute.
 It checks only that:
 
 - the configured boot entry is reported as `secure-rom`;
 - the QMP property is read-only;
-- changing the emulated USB cable state does not change the configured boot entry.
+- attaching and detaching the emulated USB cable does not change the configured boot entry.
 
 This is a machine-property and QMP regression test. It does **not** execute SecureROM,
 boot iBoot, load iOS, enter Recovery, enumerate Apple's DFU USB protocol, or prove
