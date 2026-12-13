@@ -28,7 +28,7 @@ def main():
     process = subprocess.Popen(
         [
             binary,
-            "-M", "iPod-Touch-4G",
+            "-M", "iPod-Touch-4G,bootrom=/dev/null",
             "-nodefaults",
             "-display", "none",
             "-S",
@@ -57,9 +57,9 @@ def main():
             },
         )
         value = response.get("return")
-        if value != "unset":
+        if value != "secure-rom":
             raise AssertionError(
-                f"Expected an unconfigured machine to report boot-source=unset, got {value!r}"
+                f"Expected bootrom=/dev/null to report boot-source=secure-rom, got {value!r}"
             )
 
         # The property describes machine configuration; QMP clients must not
@@ -87,7 +87,7 @@ def main():
                 "arguments": {"path": "/machine", "property": "boot-source"},
             },
         )
-        if unchanged.get("return") != "unset":
+        if unchanged.get("return") != "secure-rom":
             raise AssertionError(
                 f"boot-source changed after rejected mutation: {unchanged!r}"
             )
@@ -125,7 +125,7 @@ def main():
                 "arguments": {"path": "/machine", "property": "boot-source"},
             },
         )
-        if after_detach.get("return") != "unset":
+        if after_detach.get("return") != "secure-rom":
             raise AssertionError(
                 f"USB detach incorrectly changed boot-source: {after_detach!r}"
             )
