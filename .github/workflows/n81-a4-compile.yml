@@ -139,7 +139,7 @@ jobs:
           load, entry, bootargs, image_len = struct.unpack("<IIII", image[-16:])
           if image_len > len(image) - 24 or bootargs < load or bootargs - load + 0x38 >= image_len:
               sys.exit("Invalid KBoot trailer bounds")
-          args = image[bootargs - load + 0x38:image_len].split(b"\\0", 1)[0]
+          args = image[bootargs - load + 0x38:image_len].split(b"\0", 1)[0]
           if not args.endswith(b"rd=md0"):
               sys.exit("Recovery bundle is missing rd=md0")
           print("Recovery KBoot bundle:", len(image), "bytes")
