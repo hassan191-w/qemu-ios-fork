@@ -46,9 +46,19 @@ CPU remains paused. QEMU's reset path stages and parses the KBoot image before
 the test completes, but `-S` prevents guest instructions from executing.
 
 A PASS therefore checks loader compatibility only. It does **not** prove kernel
-entry, Recovery boot, launchd readiness, or DFU. The test is intentionally not
-wired into the compile-only workflow because that workflow does not produce or
-retain a verified firmware bundle. The firmware-producing workflow should call
-this test while its temporary artifact is available, then run a separate
-unpaused runtime test with a Recovery-specific readiness signal before claiming
-Recovery support.
+entry, Recovery boot, launchd readiness, or DFU. The firmware-producing workflow
+runs this paused loader check followed by an unpaused runtime probe.
+
+## Unpaused KBoot runtime probe
+
+Run with a verified N81 Recovery KBoot bundle:
+
+```sh
+python3 tests/n81/test_kboot_runtime.py build/qemu-system-arm /path/to/n81-recovery-kboot.bin
+```
+
+This starts QEMU without `-S`, requires QMP to report `running=true`, and verifies
+the ARM program counter advances between samples. This proves that the guest CPU
+executes instructions. It does **not** prove successful kernel initialization or
+Recovery userspace readiness. Serial output is captured for diagnostics, but is not
+treated as a readiness signal.
