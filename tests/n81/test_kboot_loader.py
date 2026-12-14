@@ -108,9 +108,14 @@ def main():
                 raise AssertionError(f"Expected boot-source=kboot, got {source!r}")
 
             status = qmp_command(stream, writer, {"execute": "query-status"})
-            if status.get("return", {}).get("status") != "paused":
+            status_data = status.get("return", {})
+            # QEMU reports "prelaunch" for a machine held by -S before the
+            # first vCPU start; some builds report "paused". Both are valid
+            # only when QMP also confirms running=false.
+            if status_data.get("status") not in ("prelaunch", "paused") or status_data.get("running") is not False:
                 raise AssertionError(
-                    "Expected CPU to remain paused during loader-only test, "
+                    "Expected QEMU to remain stopped under -S "
+                    "(prelaunch/paused and running=false), "
                     f"got {status!r}"
                 )
 
