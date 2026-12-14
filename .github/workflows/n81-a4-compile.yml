@@ -65,7 +65,7 @@ jobs:
           build/qemu-system-arm -M help | grep -F "iPod-Touch-4G"
 
       - name: Validate N81 test harness syntax
-        run: python3 -m py_compile tests/n81/test_boot_source_qmp.py tests/n81/test_kboot_loader.py
+        run: python3 -m py_compile tests/n81/test_boot_source_qmp.py tests/n81/test_kboot_loader.py tests/n81/test_kboot_runtime.py
 
       - name: Smoke-test N81 boot-source QMP property
         run: python3 tests/n81/test_boot_source_qmp.py build/qemu-system-arm
