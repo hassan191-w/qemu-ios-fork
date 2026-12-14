@@ -152,6 +152,9 @@ jobs:
       - name: Smoke-test N81 Recovery KBoot loader in QEMU
         run: python3 tests/n81/test_kboot_loader.py build/qemu-system-arm .work/n81-recovery-kboot.bin
 
+      - name: Execute N81 Recovery KBoot in QEMU (runtime probe)
+        run: python3 tests/n81/test_kboot_runtime.py build/qemu-system-arm .work/n81-recovery-kboot.bin
+
       - name: Remove downloaded firmware and generated Recovery bundle
         if: always()
         run: rm -rf .work firmwarekit-src/target
