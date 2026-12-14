@@ -69,3 +69,89 @@ jobs:
 
       - name: Smoke-test N81 boot-source QMP property
         run: python3 tests/n81/test_boot_source_qmp.py build/qemu-system-arm
+
+      # FirmwareKit is pinned to the exact source revision that produced the
+      # previously validated N81 10B500 Recovery KBoot layout. Do not float this
+      # ref: its firmwarekit kboot CLI contract differs from newer revisions.
+      - name: Check out pinned N81 FirmwareKit source
+        uses: actions/checkout@v4
+        with:
+          repository: hassan191-w/Un1box
+          ref: 46d1af8f61492568c1621a74ea34efcbb525aab0
+          path: firmwarekit-src
+
+      - name: Install Rust stable for FirmwareKit
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache FirmwareKit Cargo dependencies
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: firmwarekit-src
+
+      - name: Build pinned FirmwareKit CLI
+        working-directory: firmwarekit-src
+        run: cargo build --locked --release -p lighttouch-firmware --bin firmwarekit
+
+      - name: Download and verify official N81 iOS 6.1.6 IPSW
+        run: |
+          set -euo pipefail
+          mkdir -p .work
+          curl --fail --location --retry 3 --retry-delay 5 --connect-timeout 30 \
+            --output .work/n81-10B500.ipsw \
+            https://secure-appldnld.apple.com/iOS6.1/031-3211.20140221.Placef/iPod4,1_6.1.6_10B500_Restore.ipsw
+          test "$(stat -c '%s' .work/n81-10B500.ipsw)" = "888894104"
+          echo "693bb78c8f6baf4186f7797bf3a0ef7d3b18255e  .work/n81-10B500.ipsw" | sha1sum --check -
+          echo "1f6096c3298c87172f431e4924a4cf3c53298e5920f4b6c817929aa32d90c5ff  .work/n81-10B500.ipsw" | sha256sum --check -
+
+      - name: Decrypt N81 firmware and prepare Recovery ramdisk
+        working-directory: firmwarekit-src
+        run: |
+          set -euo pipefail
+          mkdir -p ../.work/decrypted
+          ./target/release/firmwarekit decrypt \
+            --catalog Portable/firmware/firmware-catalog.json \
+            --id n81ap-10B500 \
+            --ipsw ../.work/n81-10B500.ipsw \
+            --out ../.work/decrypted \
+            --no-rootfs
+          test -s ../.work/decrypted/kernelcache.mach
+          test -s ../.work/decrypted/DeviceTree.bin
+          test -s ../.work/decrypted/058-2540-001-ramdisk.dmg
+          cp ../.work/decrypted/058-2540-001-ramdisk.dmg ../.work/RestoreRamDisk.raw.hfs
+
+      - name: Build N81 Recovery KBoot bundle
+        working-directory: firmwarekit-src
+        run: |
+          set -euo pipefail
+          ./target/release/firmwarekit kboot \
+            --decrypted ../.work/decrypted \
+            --seed n81ap-10B500-recovery-ci \
+            --storage 16g \
+            --model MC540 \
+            --ramdisk ../.work/RestoreRamDisk.raw.hfs \
+            --out ../.work/n81-recovery-kboot.bin
+          test -s ../.work/n81-recovery-kboot.bin
+          python3 - <<'PY'
+          import hashlib, pathlib, struct, sys
+          image = pathlib.Path("../.work/n81-recovery-kboot.bin").read_bytes()
+          if len(image) < 24 or image[-24:-16] != b"K48KBOOT":
+              sys.exit("Recovery KBoot output has no K48KBOOT trailer")
+          load, entry, bootargs, image_len = struct.unpack("<IIII", image[-16:])
+          if image_len > len(image) - 24 or bootargs < load or bootargs - load + 0x38 >= image_len:
+              sys.exit("Invalid KBoot trailer bounds")
+          args = image[bootargs - load + 0x38:image_len].split(b"\\0", 1)[0]
+          if not args.endswith(b"rd=md0"):
+              sys.exit("Recovery bundle is missing rd=md0")
+          print("Recovery KBoot bundle:", len(image), "bytes")
+          print("SHA-256:", hashlib.sha256(image).hexdigest())
+          print("load=0x%08x entry=0x%08x bootargs=0x%08x" % (load, entry, bootargs))
+          print("Boot arguments:", args.decode("ascii", "replace"))
+          print("LIMIT: trailer validation is not proof of kernel or Recovery userspace execution")
+          PY
+
+      - name: Smoke-test N81 Recovery KBoot loader in QEMU
+        run: python3 tests/n81/test_kboot_loader.py build/qemu-system-arm .work/n81-recovery-kboot.bin
+
+      - name: Remove downloaded firmware and generated Recovery bundle
+        if: always()
+        run: rm -rf .work firmwarekit-src/target
