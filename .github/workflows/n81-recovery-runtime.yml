@@ -252,6 +252,7 @@ jobs:
             .work/n81-qemu-stderr.log
             .work/n81-cdma-trace.log
             .work/n81-h2fmi-trace.log
+            .work/n81-nand-read-trace.log
             .work/n81-recovery-runtime-report.json
             firmwarekit-source/.work/report/recovery-kboot-build.json
             firmwarekit-source/.work/report/recovery-files.jsonl
