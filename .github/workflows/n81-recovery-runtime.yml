@@ -122,8 +122,8 @@ jobs:
               })
           report = {
               "target": "n81ap-10B500",
-              "ip sw_member_count": len(members),
-              "ip sw_members": members,
+              "ipsw_member_count": len(members),
+              "ipsw_members": members,
               "decrypted_component_count": len(components),
               "decrypted_components": components,
               "interpretation": (
