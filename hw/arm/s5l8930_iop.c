@@ -506,11 +506,13 @@ static uint32_t nand_read_page(S5L8930IOPState *s, int bus, uint32_t ce,
     memset(meta, 0xff, FMI_META_BYTES);
     if (nand_addr_bad(s, bus, ce, page)) {
         memset(data, 0xff, len);
+        trace_s5l8930_nand_read_page(bus, ce, page, FMI_STATUS_PARAM, 0xffffffff, len);
         return FMI_STATUS_PARAM;
     }
     blk = nand_backend(s, bus, ce, page, false);
     if (!blk && !s->disk) {
         memset(data, 0xff, len);
+        trace_s5l8930_nand_read_page(bus, ce, page, FMI_STATUS_BLANK, 0xffffffff, len);
         return FMI_STATUS_BLANK;
     }
     uint32_t fill = len;
@@ -525,6 +527,7 @@ static uint32_t nand_read_page(S5L8930IOPState *s, int bus, uint32_t ce,
     s5l8930_ioprof_add(IOPROF_PG_READ, 1);
     memset(data, 0xff, fill);
     if (result != FMI_STATUS_OK) {
+        trace_s5l8930_nand_read_page(bus, ce, page, result, 0xffffffff, len);
         return result;
     }
     if (s->nand_xor_ff) {
@@ -537,6 +540,7 @@ static uint32_t nand_read_page(S5L8930IOPState *s, int bus, uint32_t ce,
         for (i = 0; i < len && p[i] == 0; i++) {
         }
         if (i == len) {
+            trace_s5l8930_nand_read_page(bus, ce, page, FMI_STATUS_BLANK, 0xffffffff, len);
             return FMI_STATUS_BLANK;
         }
         memcpy(data, p, len);
@@ -544,9 +548,12 @@ static uint32_t nand_read_page(S5L8930IOPState *s, int bus, uint32_t ce,
     memcpy(meta, data + s->store_page_bytes, FMI_META_BYTES);
     for (i = 0; i < len; i++) {
         if (data[i] != 0xff) {
+            trace_s5l8930_nand_read_page(bus, ce, page, FMI_STATUS_OK,
+                                        ldl_le_p(data), len);
             return FMI_STATUS_OK;
         }
     }
+    trace_s5l8930_nand_read_page(bus, ce, page, FMI_STATUS_BLANK, 0xffffffff, len);
     return FMI_STATUS_BLANK;
 }
 
