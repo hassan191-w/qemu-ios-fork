@@ -93,6 +93,55 @@ jobs:
             --ipsw .work/firmware.ipsw \
             --out .work/decrypted \
             --no-rootfs > .work/report/decrypted-components.txt
+          # Inventory IPSW members and decrypted components. This is diagnostic only:
+          # a DMG/ramdisk/bootloader is never treated as a raw NAND page store.
+          python3 - <<'PY'
+          import json, pathlib, zipfile
+          ipsw = pathlib.Path(".work/firmware.ipsw")
+          out = pathlib.Path(".work/report")
+          with zipfile.ZipFile(ipsw) as z:
+              members = [{"path": i.filename, "bytes": i.file_size,
+                          "compressed_bytes": i.compress_size}
+                         for i in z.infolist() if not i.is_dir()]
+          root = pathlib.Path(".work/decrypted")
+          components = []
+          for p in sorted(root.rglob("*")):
+              if not p.is_file():
+                  continue
+              try:
+                  head = p.open("rb").read(32)
+              except OSError:
+                  head = b""
+              components.append({
+                  "path": str(p.relative_to(root)),
+                  "bytes": p.stat().st_size,
+                  "first_16_bytes_hex": head[:16].hex(),
+                  "looks_like_raw_nand_by_name": any(
+                      token in p.name.lower() for token in ("nand", "page-store", "flash-dump")
+                  )
+              })
+          report = {
+              "target": "n81ap-10B500",
+              "ip sw_member_count": len(members),
+              "ip sw_members": members,
+              "decrypted_component_count": len(components),
+              "decrypted_components": components,
+              "interpretation": (
+                  "Inventory only. IPSW firmware components, bootloaders, root filesystem "
+                  "images, and Recovery ramdisks are not raw NAND page dumps. No NAND pages "
+                  "are synthesized from these files."
+              )
+          }
+          (out / "ipsw-component-inventory.json").write_text(json.dumps(report, indent=2) + "\\n")
+          with (out / "ipsw-component-inventory.txt").open("w") as w:
+              w.write("IPSW ZIP MEMBERS\\n")
+              for item in members:
+                  w.write(f'{item["path"]}\\t{item["bytes"]}\\n')
+              w.write("\\nDECRYPTED COMPONENTS\\n")
+              for item in components:
+                  w.write(f'{item["path"]}\\t{item["bytes"]}\\t{item["first_16_bytes_hex"]}\\n')
+          print(f"Inventoried {len(members)} IPSW members and {len(components)} decrypted components.")
+          PY
           restore_component="$(python3 - <<'PY'
           import json
           catalog = json.load(open("Portable/firmware/firmware-catalog.json"))
@@ -267,6 +316,8 @@ jobs:
             .work/n81-recovery-runtime-report.json
             firmwarekit-source/.work/report/recovery-kboot-build.json
             firmwarekit-source/.work/report/recovery-files.jsonl
+            firmwarekit-source/.work/report/ipsw-component-inventory.json
+            firmwarekit-source/.work/report/ipsw-component-inventory.txt
           if-no-files-found: warn
           retention-days: 7
 
