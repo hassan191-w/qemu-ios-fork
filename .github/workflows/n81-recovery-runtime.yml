@@ -208,19 +208,31 @@ jobs:
           python3 - <<'PY'
           import json, pathlib, re, sys
           log = pathlib.Path(".work/n81-recovery-serial.log").read_text(errors="replace")
+          launchd = bool(re.search(r"launchd\\[1\\] has started up", log, re.I))
+          ftl_ready = bool(re.search(r"\\[FTL:MSG\\] FIL_Init\\s+\\[OK\\]", log))
+          restore_seen = bool(re.search(r"restored_external|mobile.?restore", log, re.I))
+          restore_exited = bool(re.search(r"restored exited with status", log, re.I))
+          boot_from_nand_rejected = bool(re.search(r"device is not a boot-from-NAND device", log, re.I))
           report = {
               "qemu_exit_code": int(__import__("os").environ.get("QEMU_EXIT_CODE", "0")),
               "serial_bytes": len(log.encode()),
               "kernel_banner_seen": bool(re.search(r"Darwin Kernel Version|xnu-[0-9]", log, re.I)),
-              "launchd_seen": bool(re.search(r"launchd", log, re.I)),
-              "restore_service_seen": bool(re.search(r"restored_external|mobile.?restore", log, re.I)),
+              "launchd_seen": launchd,
+              "nand_ftl_initialized": ftl_ready,
+              "restore_service_seen": restore_seen,
+              "restore_service_exited": restore_exited,
+              "boot_from_nand_rejected": boot_from_nand_rejected,
+              "kernel_userspace_evidence": launchd and ftl_ready,
+              "recovery_session_stable": False,
               "runtime_boot_confirmed": False,
-              "note": "Serial markers are diagnostic only; no trusted Recovery-ready reporter is implemented yet."
+              "note": "launchd and NAND FTL markers establish userspace execution; they do not establish a stable Recovery session. A trusted Recovery-ready reporter is still required."
           }
           pathlib.Path(".work/n81-recovery-runtime-report.json").write_text(json.dumps(report, indent=2) + "\\n")
           print(json.dumps(report, indent=2))
-          if not report["kernel_banner_seen"]:
-              sys.exit("No XNU kernel banner observed; Recovery runtime probe did not reach the kernel evidence gate.")
+          if not report["kernel_userspace_evidence"]:
+              sys.exit("No combined launchd and NAND FTL evidence; guest userspace boot was not established.")
+          if restore_exited or boot_from_nand_rejected:
+              sys.exit("Guest reached userspace, but the Recovery restore service exited or rejected the boot mode; session is not stable.")
           PY
         env:
           QEMU_EXIT_CODE: ${{ job.status == 'success' && '0' || '1' }}
