@@ -10,6 +10,7 @@ on:
       - "hw/arm/s5l8930_h2fmi.c"
       - "hw/arm/s5l8930_cdma.c"
       - "hw/arm/s5l8930_iop_core.c"
+      - "hw/arm/trace-events"
       - "hw/arm/meson.build"
       - "tests/n81/**"
   pull_request:
@@ -18,6 +19,10 @@ on:
     paths:
       - ".github/workflows/n81-recovery-runtime.yml"
       - "hw/arm/ipad1.c"
+      - "hw/arm/s5l8930_h2fmi.c"
+      - "hw/arm/s5l8930_cdma.c"
+      - "hw/arm/s5l8930_iop_core.c"
+      - "hw/arm/trace-events"
       - "hw/arm/meson.build"
       - "tests/n81/**"
   workflow_dispatch:
