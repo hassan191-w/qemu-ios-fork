@@ -42,6 +42,7 @@ jobs:
       - name: Check out QEMU fork
         uses: actions/checkout@v4
 
+      # Tracks the FirmwareKit ramdisk/NAND-boot identity fix in the selected Un1box branch.
       - name: Check out FirmwareKit source
         uses: actions/checkout@v4
         with:
