@@ -1234,11 +1234,18 @@ static uint32_t h2fmi_fifo_avail(void *opaque, hwaddr addr, bool to_device)
     H2FMIBus *b = &s->bus[(addr - s->mmio_base) / H2FMI_WINDOW % H2FMI_BUSES];
     hwaddr reg = (addr - s->mmio_base) % H2FMI_WINDOW;
 
+    uint32_t available;
     if (to_device) {    /* room for a write */
-        return reg == FMI_DATA ? sizeof(b->wdata) - b->wdata_len
-             : reg == FMI_META ? sizeof(b->wmeta) - b->wmeta_len : ~0u;
+        available = reg == FMI_DATA ? sizeof(b->wdata) - b->wdata_len
+                  : reg == FMI_META ? sizeof(b->wmeta) - b->wmeta_len : ~0u;
+    } else {
+        available = reg == FMI_DATA ? b->data_len
+                  : reg == FMI_META ? b->meta_len : ~0u;
     }
-    return reg == FMI_DATA ? b->data_len : reg == FMI_META ? b->meta_len : ~0u;
+    trace_s5l8930_h2fmi_fifo_probe(b->n, reg, to_device, available,
+        b->wdata_len, b->wmeta_len, b->data_len, b->meta_len,
+        b->pending_n, b->fmi[FMI_CONTROL / 4], b->fmi[FMI_STATUS / 4]);
+    return available;
 }
 
 /*
@@ -1292,6 +1299,8 @@ static uint32_t h2fmi_fifo_bulk(void *opaque, hwaddr addr, uint8_t *buf, uint32_
         }
         done += n;
     }
+    trace_s5l8930_h2fmi_fifo_xfer(b->n, reg, to_device, len, done,
+        b->wdata_len, b->wmeta_len, b->data_len, b->meta_len, b->pending_n);
     return done;
 }
 
