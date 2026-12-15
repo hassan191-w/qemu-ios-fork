@@ -163,7 +163,12 @@ jobs:
               -no-reboot \
               -d guest_errors \
               -trace enable=s5l8930_cdma_register,file=.work/n81-cdma-trace.log \
+              -trace enable=s5l8930_cdma_fifo_probe,file=.work/n81-cdma-trace.log \
+              -trace enable=s5l8930_cdma_fifo_xfer,file=.work/n81-cdma-trace.log \
+              -trace enable=s5l8930_cdma_sink,file=.work/n81-cdma-trace.log \
               -trace enable=s5l8930_h2fmi_log,file=.work/n81-h2fmi-trace.log \
+              -trace enable=s5l8930_h2fmi_fifo_probe,file=.work/n81-h2fmi-trace.log \
+              -trace enable=s5l8930_h2fmi_fifo_xfer,file=.work/n81-h2fmi-trace.log \
               2> .work/n81-qemu-stderr.log
           qemu_rc=$?
           set -e
