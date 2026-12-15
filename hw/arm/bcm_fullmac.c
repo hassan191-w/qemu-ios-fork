@@ -331,6 +331,24 @@ static void sdio_handle_set_ssid(BCMFullmacState *s, const uint8_t *payload,
         return;
     }
 
+    /*
+     * Only advertise and accept the BSS that this firmware model actually
+     * exposes. Previously every non-empty SSID was reported as a successful
+     * association, even when it was absent from scan results. That left iOS
+     * believing it had a link while the host-side network was unrelated.
+     *
+     * Keep this explicit until the model has a real configurable BSS table
+     * (including per-network security); do not pretend that arbitrary SSIDs
+     * or passwords are supported.
+     */
+    if (!g_str_equal(ssid, FAKE_SSID)) {
+        trace_sdio("[SDIO] WLC_SET_SSID '%s': network not found\n", ssid);
+        s->associated = false;
+        sdpcm_send_event(s, WLC_E_SET_SSID, 1, 0); /* association failed */
+        sdpcm_send_event(s, WLC_E_LINK, 0, 0);    /* link remains down */
+        return;
+    }
+
     trace_sdio("[SDIO] WLC_SET_SSID '%s': associating\n", ssid);
     sdio_send_assoc_events(s);
 }
