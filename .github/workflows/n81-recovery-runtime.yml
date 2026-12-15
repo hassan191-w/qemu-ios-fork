@@ -206,6 +206,7 @@ jobs:
               2> .work/n81-qemu-stderr.log
           qemu_rc=$?
           set -e
+          export QEMU_EXIT_CODE="$qemu_rc"
           if [ "$qemu_rc" -ne 0 ] && [ "$qemu_rc" -ne 124 ] && [ "$qemu_rc" -ne 137 ]; then
             echo "QEMU exited unexpectedly: $qemu_rc" >&2
             exit "$qemu_rc"
@@ -239,8 +240,6 @@ jobs:
           if restore_exited or boot_from_nand_rejected:
               sys.exit("Guest reached userspace, but the Recovery restore service exited or rejected the boot mode; session is not stable.")
           PY
-        env:
-          QEMU_EXIT_CODE: ${{ job.status == 'success' && '0' || '1' }}
 
       - name: Upload Recovery runtime diagnostics (no firmware images)
         if: always()
