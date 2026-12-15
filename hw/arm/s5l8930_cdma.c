@@ -695,7 +695,7 @@ static void cdma_run(S5L8930CDMAState *s, int ch)
             uint32_t avail = cdma_src(s, dev)->avail(cdma_src(s, dev)->opaque, dev,
                                                      to_device) & ~(width - 1);
             trace_s5l8930_cdma_fifo_probe(ch, dev, to_device, len, avail,
-                width, c->remain, c->addr, c->desc, c->ctrl, c->in_seg);
+                c->remain, c->addr, c->desc, c->ctrl, c->in_seg);
             if (uart_counter) {
                 trace_s5l8930_cdma_uart(ch, "available", c->ctrl, c->remain,
                                       c->addr, c->desc, avail);
