@@ -204,3 +204,6 @@ s5l8930_cdma_fifo_xfer(uint32_t fifo, bool to_device, uint32_t requested, uint32
 s5l8930_cdma_sink(unsigned channel, uint32_t fifo, uint32_t remain, uint32_t address, uint32_t descriptor, uint32_t control, bool pending) "ch=%u fifo=%08x remain=%u addr=%08x desc=%08x ctrl=%08x pending=%d"
 s5l8930_h2fmi_fifo_probe(uint32_t reg, bool to_device, uint32_t available, uint32_t wdata_len, uint32_t wmeta_len, uint32_t data_len, uint32_t meta_len, uint32_t pending, uint32_t control, uint32_t status) "reg=%x to_device=%d available=%u wdata=%u wmeta=%u data=%u meta=%u pending=%u control=%08x status=%08x"
 s5l8930_h2fmi_fifo_xfer(unsigned bus, uint32_t reg, bool to_device, uint32_t requested, uint32_t done, uint32_t wdata_len, uint32_t wmeta_len, uint32_t data_len, uint32_t meta_len, uint32_t pending) "bus=%u reg=%x to_device=%d requested=%u done=%u wdata=%u wmeta=%u data=%u meta=%u pending=%u"
+
+# N81 NAND page-read status and boot-page fingerprint (no page payload dump).
+s5l8930_nand_read_page(int bus, uint32_t ce, uint32_t page, uint32_t status, uint32_t first_word, uint32_t stride) "bus=%d ce=%u page=%08x status=%u first=%08x stride=%u"
