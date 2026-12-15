@@ -132,7 +132,7 @@ jobs:
               "boot_args": args,
               "runtime_boot_confirmed": False
           }
-          pathlib.Path(".work/report/recovery-kboot-build.json").write_text(json.dumps(report, indent=2) + "\\n")
+          pathlib.Path(".work/report/recovery-kboot-build.json").write_text(json.dumps(report, indent=2) + "\n")
           print(json.dumps(report, indent=2))
           PY
 
@@ -208,8 +208,8 @@ jobs:
           python3 - <<'PY'
           import json, pathlib, re, sys
           log = pathlib.Path(".work/n81-recovery-serial.log").read_text(errors="replace")
-          launchd = bool(re.search(r"launchd\\[1\\] has started up", log, re.I))
-          ftl_ready = bool(re.search(r"\\[FTL:MSG\\] FIL_Init\\s+\\[OK\\]", log))
+          launchd = bool(re.search(r"launchd\[1\] has started up", log, re.I))
+          ftl_ready = bool(re.search(r"\[FTL:MSG\] FIL_Init\s+\[OK\]", log))
           restore_seen = bool(re.search(r"restored_external|mobile.?restore", log, re.I))
           restore_exited = bool(re.search(r"restored exited with status", log, re.I))
           boot_from_nand_rejected = bool(re.search(r"device is not a boot-from-NAND device", log, re.I))
@@ -227,7 +227,7 @@ jobs:
               "runtime_boot_confirmed": False,
               "note": "launchd and NAND FTL markers establish userspace execution; they do not establish a stable Recovery session. A trusted Recovery-ready reporter is still required."
           }
-          pathlib.Path(".work/n81-recovery-runtime-report.json").write_text(json.dumps(report, indent=2) + "\\n")
+          pathlib.Path(".work/n81-recovery-runtime-report.json").write_text(json.dumps(report, indent=2) + "\n")
           print(json.dumps(report, indent=2))
           if not report["kernel_userspace_evidence"]:
               sys.exit("No combined launchd and NAND FTL evidence; guest userspace boot was not established.")
