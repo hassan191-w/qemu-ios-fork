@@ -557,6 +557,7 @@ static void cdma_fifo_xfer(S5L8930CDMAState *s, uint32_t fifo, uint32_t width, u
     if (src && src->xfer && cdma_bulk_enabled()) {
         done = src->xfer(src->opaque, fifo, buf, len, to_device);
     }
+    trace_s5l8930_cdma_fifo_xfer(fifo, to_device, len, done, width);
     for (uint32_t off = done; off < len; off += width) {
         uint32_t n = MIN(width, len - off);
         if (to_device) {
@@ -693,6 +694,8 @@ static void cdma_run(S5L8930CDMAState *s, int ch)
             /* Take what the device has (or has room for); stall (still running) for the rest. */
             uint32_t avail = cdma_src(s, dev)->avail(cdma_src(s, dev)->opaque, dev,
                                                      to_device) & ~(width - 1);
+            trace_s5l8930_cdma_fifo_probe(ch, dev, to_device, len, avail,
+                width, c->remain, c->addr, c->desc, c->ctrl, c->in_seg);
             if (uart_counter) {
                 trace_s5l8930_cdma_uart(ch, "available", c->ctrl, c->remain,
                                       c->addr, c->desc, avail);
@@ -816,6 +819,8 @@ static void cdma_run(S5L8930CDMAState *s, int ch)
          * IOP firmware waits for after its NAND write. */
         if (!s->sink_early[ch]) {
             s->sink_pending[ch] = true;
+            trace_s5l8930_cdma_sink(ch, dev, c->remain, c->addr,
+                                    c->desc, c->ctrl, true);
             c->ctrl |= ST_RUNNING;
             goto out;
         }
@@ -842,6 +847,8 @@ void s5l8930_cdma_sink_done(DeviceState *dev, uint32_t fifo_base, uint32_t size)
         if (s->sink_pending[ch] && !c->in_seg && c->fifo >= fifo_base && c->fifo < fifo_base + size) {
             s->sink_pending[ch] = false;
             c->ctrl = (c->ctrl & ~ST_RUNNING) | ST_DONE;
+            trace_s5l8930_cdma_sink(ch, c->fifo, c->remain, c->addr,
+                                    c->desc, c->ctrl, false);
             cdma_update_irq(s, ch);
         }
     }
