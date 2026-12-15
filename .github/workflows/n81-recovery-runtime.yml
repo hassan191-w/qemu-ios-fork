@@ -132,14 +132,14 @@ jobs:
                   "are synthesized from these files."
               )
           }
-          (out / "ipsw-component-inventory.json").write_text(json.dumps(report, indent=2) + "\\n")
+          (out / "ipsw-component-inventory.json").write_text(json.dumps(report, indent=2) + "\n")
           with (out / "ipsw-component-inventory.txt").open("w") as w:
-              w.write("IPSW ZIP MEMBERS\\n")
+              w.write("IPSW ZIP MEMBERS\n")
               for item in members:
-                  w.write(f'{item["path"]}\\t{item["bytes"]}\\n')
-              w.write("\\nDECRYPTED COMPONENTS\\n")
+                  w.write(f'{item["path"]}\\t{item["bytes"]}\n')
+              w.write("\nDECRYPTED COMPONENTS\n")
               for item in components:
-                  w.write(f'{item["path"]}\\t{item["bytes"]}\\t{item["first_16_bytes_hex"]}\\n')
+                  w.write(f'{item["path"]}\\t{item["bytes"]}\\t{item["first_16_bytes_hex"]}\n')
           print(f"Inventoried {len(members)} IPSW members and {len(components)} decrypted components.")
           PY
           restore_component="$(python3 - <<'PY'
