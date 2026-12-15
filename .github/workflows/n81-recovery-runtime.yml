@@ -47,7 +47,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: hassan191-w/Un1box
-          ref: feat/ipod-touch-battery-usb-simulation
+          ref: 6a6d14c962965376b8c7d0ef57bfd3e711016aad
           path: firmwarekit-source
 
       - name: Install build dependencies
@@ -60,6 +60,10 @@ jobs:
 
       - name: Install Rust stable
         uses: dtolnay/rust-toolchain@stable
+
+      - name: Test FirmwareKit
+        working-directory: firmwarekit-source
+        run: cargo test --locked -p lighttouch-firmware
 
       - name: Build FirmwareKit
         working-directory: firmwarekit-source
