@@ -1242,7 +1242,7 @@ static uint32_t h2fmi_fifo_avail(void *opaque, hwaddr addr, bool to_device)
         available = reg == FMI_DATA ? b->data_len
                   : reg == FMI_META ? b->meta_len : ~0u;
     }
-    trace_s5l8930_h2fmi_fifo_probe(b->n, reg, to_device, available,
+    trace_s5l8930_h2fmi_fifo_probe(reg, to_device, available,
         b->wdata_len, b->wmeta_len, b->data_len, b->meta_len,
         b->pending_n, b->fmi[FMI_CONTROL / 4], b->fmi[FMI_STATUS / 4]);
     return available;
