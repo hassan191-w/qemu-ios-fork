@@ -147,6 +147,35 @@ jobs:
           ninja -C build qemu-system-arm
           build/qemu-system-arm -M help | grep -F "iPod-Touch-4G"
 
+      - name: Prepare blank N81 NAND page store
+        shell: bash
+        run: |
+          set -euo pipefail
+          nand_dir="$RUNNER_TEMP/n81-blank-nand"
+          mkdir -p "$nand_dir"
+          cat > "$nand_dir/geometry.json" <<'JSON'
+          {
+            "chip_id": "b614d5ad",
+            "buses": 2,
+            "ce_per_bus": 4,
+            "page_bytes": 8192,
+            "spare_bytes": 436,
+            "pages_per_block": 128,
+            "blocks_per_ce": 4152
+          }
+          JSON
+          pages_per_ce=$((4152 * 128))
+          stride=$((8192 + 436))
+          bytes=$((pages_per_ce * stride))
+          # Sparse all-zero files are interpreted by the NAND model as erased 0xFF pages.
+          for bus in 0 1; do
+            for ce in 0 1 2 3; do
+              truncate -s "$bytes" "$nand_dir/bus${bus}-ce${ce}.pages"
+            done
+          done
+          echo "N81 blank NAND store prepared: 2 buses x 4 CEs, ${bytes} bytes per CE (sparse)."
+          echo "N81_NAND_DIR=$nand_dir" >> "$GITHUB_ENV"
+
       - name: Run Recovery KBoot under QEMU and capture serial output
         shell: bash
         run: |
@@ -156,7 +185,7 @@ jobs:
           set +e
           timeout --signal=TERM --kill-after=10s 300s \
             build/qemu-system-arm \
-              -M iPod-Touch-4G,kboot=firmwarekit-source/.work/n81-recovery-kboot.bin \
+              -M iPod-Touch-4G,kboot=firmwarekit-source/.work/n81-recovery-kboot.bin,nand=$N81_NAND_DIR \
               -display none \
               -monitor none \
               -serial file:.work/n81-recovery-serial.log \
