@@ -181,6 +181,7 @@ typedef struct BCMFullmacState {
     NICConf conf;
     QEMUTimer *scan_timer, *join_timer;
     uint8_t bssid[6];
+    char ssid[33]; /* configured open access-point SSID, NUL terminated */
     char country[3];
     uint32_t toe, toe_ol;
     unsigned tx_log, host_rx_log;
