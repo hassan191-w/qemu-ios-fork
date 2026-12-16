@@ -981,6 +981,13 @@ static void ipod_touch_sdio_init(Object *obj)
     s->sb_window = CHIPCOMMON_BASE;
     bcm_fullmac_init(&s->fullmac, sdio_fullmac_send,
                      sdio_fullmac_can_receive, s);
+    /* Un1box can select the synthetic open access point before guest boot.
+     * This is an SSID override only; WPA authentication is not emulated. */
+    const char *guest_ssid = g_getenv("IT_WIFI_SSID");
+    if (guest_ssid && *guest_ssid && strlen(guest_ssid) <= 32 &&
+        !strpbrk(guest_ssid, "\r\n")) {
+        g_strlcpy(s->fullmac.ssid, guest_ssid, sizeof(s->fullmac.ssid));
+    }
     object_property_add_str(obj, "bssid", sdio_get_bssid, sdio_set_bssid);
     object_property_add_str(obj, "ssid", sdio_get_ssid, sdio_set_ssid);
     object_property_add_str(obj, "country", sdio_get_country, sdio_set_country);
