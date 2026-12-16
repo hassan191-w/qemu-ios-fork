@@ -1566,6 +1566,7 @@ static void ipad1_init(MachineState *machine)
         /* qom-set /machine wifi-bssid aa:bb:..: a new access point for
          * locationd, which caches a position per BSSID (location.md). */
         object_property_add_alias(OBJECT(machine), "wifi-bssid", OBJECT(card), "bssid");
+        object_property_add_alias(OBJECT(machine), "wifi-ssid", OBJECT(card), "ssid");
         if (s->wifi_country) {
             object_property_set_str(OBJECT(card), "country", s->wifi_country, &error_fatal);
         }
