@@ -914,6 +914,28 @@ static void sdio_set_bssid(Object *obj, const char *value, Error **errp)
  * default). Light Touch sets the Mac's region, where the Mac and so the
  * network it shares are.
  */
+/* The synthetic access point is open for now; WPA authentication is not emulated. */
+static char *sdio_get_ssid(Object *obj, Error **errp)
+{
+    return g_strdup(IPOD_TOUCH_SDIO(obj)->fullmac.ssid);
+}
+
+static void sdio_set_ssid(Object *obj, const char *value, Error **errp)
+{
+    IPodTouchSDIOState *s = IPOD_TOUCH_SDIO(obj);
+    size_t len = strlen(value);
+
+    if (!len || len > 32 || strpbrk(value, "\r\n")) {
+        error_setg(errp, "ssid must contain 1 to 32 characters and no line breaks");
+        return;
+    }
+    if (s->fullmac.associated) {
+        error_setg(errp, "ssid cannot change while Wi-Fi is associated; reset the guest first");
+        return;
+    }
+    g_strlcpy(s->fullmac.ssid, value, sizeof(s->fullmac.ssid));
+}
+
 static char *sdio_get_country(Object *obj, Error **errp)
 {
     return g_strdup(IPOD_TOUCH_SDIO(obj)->fullmac.country);
@@ -960,6 +982,7 @@ static void ipod_touch_sdio_init(Object *obj)
     bcm_fullmac_init(&s->fullmac, sdio_fullmac_send,
                      sdio_fullmac_can_receive, s);
     object_property_add_str(obj, "bssid", sdio_get_bssid, sdio_set_bssid);
+    object_property_add_str(obj, "ssid", sdio_get_ssid, sdio_set_ssid);
     object_property_add_str(obj, "country", sdio_get_country, sdio_set_country);
     ipod_touch_sdio_set_chip(s, &bcm4325);
 
