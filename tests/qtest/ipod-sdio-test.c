@@ -44,6 +44,19 @@ static void assert_factory_mac(QTestState *q, const uint8_t *mac)
     g_assert_true(found);
 }
 
+static void network_backend_attached(void)
+{
+    QTestState *q = qtest_initf("-machine iPod-Touch,bootrom=%s,nor=%s,nand=%s "
+                               "-display none -audio driver=none -nic none "
+                               "-netdev user,id=wifi0", rom, nor, nand);
+    QDict *reply = qtest_qmp(q, "{'execute':'human-monitor-command','arguments':"
+                             "{'command-line':'info network'}}");
+    g_assert_nonnull(qdict_get(reply, "return"));
+    g_assert_nonnull(strstr(qdict_get_str(reply, "return"), "model=ipodtouch.sdio"));
+    qobject_unref(reply);
+    qtest_quit(q);
+}
+
 static void default_identity(void)
 {
     QTestState *q = start_board("");
@@ -139,6 +152,7 @@ int main(int argc, char **argv)
     nand = g_dir_make_tmp("n72-sdio-nand-XXXXXX", NULL);
     g_test_init(&argc, &argv, NULL);
     qtest_add_func("/ipod/sdio/default-cis-identity", default_identity);
+    qtest_add_func("/ipod/sdio/network-backend-attached", network_backend_attached);
     qtest_add_func("/ipod/sdio/network-disabled-identity", network_disabled_identity);
     qtest_add_func("/ipod/sdio/wifi-only-cis-identity", wifi_only_identity);
     qtest_add_func("/ipod/sdio/provisioned-cis-identity-reset", provisioned_identity);
