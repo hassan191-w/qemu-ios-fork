@@ -10,6 +10,21 @@ the app's web proxy supplies host TLS and optional archived replay: it lives in 
 [current capabilities](capabilities.md).
 Settings-driven Wi-Fi joining and two-instance LAN remain explicitly deferred.
 
+## Emulator Wi-Fi controls (iPod touch)
+
+The synthetic access point is currently a single open BSS. Its SSID is configurable
+through the SDIO device's QOM `ssid` string property (1–32 characters); the
+default is `qemu-ios`. The matching `bssid` property can be changed as well.
+The SSID must be configured before the guest associates; changing it while
+associated is rejected so the guest cannot retain stale association state.
+
+The guest-facing scan currently advertises one network only. This is not yet a
+multi-access-point manager: adding/removing several saved networks, WPA/WPA2
+authentication, and password verification are not implemented. Do not treat
+a host-side password field or a renamed SSID as Wi-Fi security. The backend
+uses QEMU networking (normally user-mode NAT on `wifi0`) and is separate from
+the emulated 802.11 security handshake.
+
 ## Historical 2.1.1 / 5F138 investigation
 
 The remaining sections describe the old image and its original networking
