@@ -114,6 +114,10 @@ static void wifi_mac(void)
 }
 
 static void default_bridge(void) { check_board("", "", true); }
+static void bridge_existing_backend(void)
+{
+    check_board("", "-netdev user,id=wifi0", true);
+}
 static void bridge_off(void) { check_board(",wifi=off", "", false); }
 static void bridge_off_with_backend(void)
 {
@@ -128,6 +132,7 @@ int main(int argc, char **argv)
     g_assert_true(g_file_set_contents(rom, zero, 65536, NULL));
     g_test_init(&argc, &argv, NULL);
     qtest_add_func("/ipad1/sdio/default-bridge-card", default_bridge);
+    qtest_add_func("/ipad1/sdio/bridge-existing-backend", bridge_existing_backend);
     qtest_add_func("/ipad1/sdio/bridge-off-card-reset", bridge_off);
     qtest_add_func("/ipad1/sdio/bridge-off-existing-backend", bridge_off_with_backend);
     qtest_add_func("/ipad1/sdio/wifi-mac", wifi_mac);
