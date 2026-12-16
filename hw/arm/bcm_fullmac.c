@@ -141,7 +141,7 @@ static void sdpcm_send_event(BCMFullmacState *s, uint32_t event_type,
  * the "bssid" property (s->bssid); this is its default. */
 const uint8_t bcm_fullmac_default_bssid[6] = {0x02, 0x00, 0x5e,
                                               0x10, 0x00, 0x01};
-#define FAKE_SSID "qemu-ios"
+#define DEFAULT_SSID "qemu-ios"
 
 /* Describe the network the model claims to be on, open and on channel 6. */
 static void fill_bss_info(BCMFullmacState *s, uint8_t *bi)
@@ -153,8 +153,8 @@ static void fill_bss_info(BCMFullmacState *s, uint8_t *bi)
     memcpy(bi + BSS_INFO_OFF_BSSID, s->bssid, sizeof(s->bssid));
     stw_le_p(bi + BSS_INFO_OFF_BEACON, 100);
     stw_le_p(bi + BSS_INFO_OFF_CAPABILITY, BSS_CAP_ESS); /* open: no privacy */
-    bi[BSS_INFO_OFF_SSID_LEN] = strlen(FAKE_SSID);
-    memcpy(bi + BSS_INFO_OFF_SSID, FAKE_SSID, strlen(FAKE_SSID));
+    bi[BSS_INFO_OFF_SSID_LEN] = strlen(s->ssid);
+    memcpy(bi + BSS_INFO_OFF_SSID, s->ssid, strlen(s->ssid));
     stl_le_p(bi + BSS_INFO_OFF_RATE_COUNT, sizeof(rates));
     memcpy(bi + BSS_INFO_OFF_RATES, rates, sizeof(rates));
     bi[BSS_INFO_OFF_CHANNEL] = 6;
@@ -176,9 +176,9 @@ static void fill_bss_info(BCMFullmacState *s, uint8_t *bi)
 
     uint8_t *ie = bi + BSS_INFO_LEN;
     *ie++ = 0x00; /* SSID */
-    *ie++ = strlen(FAKE_SSID);
-    memcpy(ie, FAKE_SSID, strlen(FAKE_SSID));
-    ie += strlen(FAKE_SSID);
+    *ie++ = strlen(s->ssid);
+    memcpy(ie, s->ssid, strlen(s->ssid));
+    ie += strlen(s->ssid);
     *ie++ = 0x01; /* supported rates */
     *ie++ = sizeof(rates);
     memcpy(ie, rates, sizeof(rates));
@@ -331,6 +331,14 @@ static void sdio_handle_set_ssid(BCMFullmacState *s, const uint8_t *payload,
         return;
     }
 
+    if (strcmp(ssid, s->ssid)) {
+        trace_sdio("[SDIO] WLC_SET_SSID '%s': configured SSID is '%s'\n",
+                   ssid, s->ssid);
+        s->associated = false;
+        sdpcm_send_event(s, WLC_E_SET_SSID, 1, 0);
+        sdpcm_send_event(s, WLC_E_LINK, 0, 0);
+        return;
+    }
     trace_sdio("[SDIO] WLC_SET_SSID '%s': associating\n", ssid);
     sdio_send_assoc_events(s);
 }
@@ -368,7 +376,7 @@ static void sdio_autojoin(void *opaque)
         return;
     }
     trace_sdio("[SDIO] no join requested: associating with '%s' anyway\n",
-               FAKE_SSID);
+               s->ssid);
     sdio_send_assoc_events(s);
 }
 
@@ -545,9 +553,9 @@ void bcm_fullmac_cdc(BCMFullmacState *s, const uint8_t *cdc, uint32_t len,
                 payload_len - 1);
         } else if (cmd == WLC_GET_SSID && payload_len >= 4) {
             /* wlc_ssid_t: a length word then up to 32 bytes. */
-            uint32_t n = MIN(strlen(FAKE_SSID), payload_len - 4);
+            uint32_t n = MIN(strlen(s->ssid), payload_len - 4);
             stl_le_p(reply + hdrlen, n);
-            memcpy(reply + hdrlen + 4, FAKE_SSID, n);
+            memcpy(reply + hdrlen + 4, s->ssid, n);
         }
     }
 
@@ -816,6 +824,7 @@ void bcm_fullmac_init(BCMFullmacState *s, BCMFullmacSend send,
     s->can_receive = can_receive;
     s->opaque = opaque;
     memcpy(s->bssid, bcm_fullmac_default_bssid, sizeof(s->bssid));
+    g_strlcpy(s->ssid, DEFAULT_SSID, sizeof(s->ssid));
     memcpy(s->country, "US", 3);
     s->scan_timer = timer_new_ns(QEMU_CLOCK_VIRTUAL, sdio_scan_complete, s);
     s->join_timer = timer_new_ns(QEMU_CLOCK_VIRTUAL, sdio_autojoin, s);
