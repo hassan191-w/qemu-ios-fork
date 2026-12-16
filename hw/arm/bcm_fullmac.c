@@ -853,7 +853,7 @@ void bcm_fullmac_setup_net(BCMFullmacState *s, DeviceState *owner,
     if (!peer) {
         qemu_log_mask(LOG_GUEST_ERROR,
                       "%s: Wi-Fi backend '%s' is missing; guest Wi-Fi "
-                      "may associate but has no host network path\\n",
+                      "may associate but has no host network path\n",
                       model, netdev);
         return;
     }
